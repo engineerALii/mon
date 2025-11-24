@@ -1,0 +1,938 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Breakout: ENG ALI S Edition</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Changa:wght@400;700&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Changa', sans-serif;
+            background-color: #2c3e50;
+            overflow: hidden;
+            touch-action: none;
+            user-select: none;
+            margin: 0;
+            padding: 0;
+            height: 100vh;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+        }
+
+        #game-container {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            max-width: 450px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            background-color: #000;
+            box-shadow: 0 0 30px rgba(0,0,0,0.3);
+            overflow: hidden;
+        }
+
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        .ui-overlay {
+            position: absolute;
+            pointer-events: none;
+            width: 100%;
+            height: 100%;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            padding: 15px;
+            z-index: 10;
+        }
+
+        .score-board {
+            text-shadow: 2px 2px 4px rgba(0,0,0,0.5);
+            font-size: 1.3rem;
+            display: flex;
+            justify-content: space-between;
+            width: 100%;
+            background: rgba(255, 255, 255, 0.2);
+            padding: 5px 15px;
+            border-radius: 20px;
+            backdrop-filter: blur(5px);
+        }
+
+        .combo-text {
+            position: absolute;
+            top: 30%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            font-size: 3rem;
+            color: #fff;
+            opacity: 0;
+            transition: opacity 0.2s;
+            text-shadow: 0 0 10px #ff00ff, 2px 2px 0px #000;
+            font-weight: bold;
+            white-space: nowrap;
+        }
+
+        /* شاشات القوائم */
+        .screen-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(0, 0, 0, 0.6);
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            z-index: 20;
+            backdrop-filter: blur(8px);
+            pointer-events: auto;
+            padding: 20px;
+            text-align: center;
+            transition: opacity 0.3s;
+        }
+
+        .btn {
+            background: linear-gradient(45deg, #FF512F, #DD2476);
+            border: 2px solid white;
+            padding: 12px 30px;
+            font-size: 1.2rem;
+            color: white;
+            border-radius: 50px;
+            cursor: pointer;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.3);
+            font-family: 'Changa', sans-serif;
+            margin: 10px 0;
+            width: 80%;
+            max-width: 250px;
+            transition: transform 0.1s;
+        }
+
+        .btn:active { transform: scale(0.95); }
+        .btn-secondary { background: linear-gradient(45deg, #11998e, #38ef7d); }
+
+        .hidden { display: none !important; opacity: 0; pointer-events: none; }
+
+        /* متجر الكرات */
+        .ball-shop-grid {
+            display: grid;
+            grid-template-columns: repeat(3, 1fr);
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+        .ball-option {
+            width: 50px;
+            height: 50px;
+            border-radius: 50%;
+            border: 3px solid transparent;
+            cursor: pointer;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            transition: transform 0.2s;
+        }
+        .ball-option.selected { border-color: #fff; transform: scale(1.2); box-shadow: 0 0 15px #fff; }
+
+    </style>
+    <script src="https://unpkg.com/tone@14.8.49/build/Tone.js"></script>
+</head>
+<body>
+
+    <div id="game-container">
+        <!-- الكانفاس الوحيد للرسم -->
+        <canvas id="gameCanvas"></canvas>
+
+        <div class="ui-overlay">
+            <div class="score-board text-white font-bold">
+                <div id="score-display">النقاط: 0</div>
+                <div id="level-display" class="text-yellow-300">مرحلة 1</div>
+                <div id="lives-display" class="text-red-400">❤️❤️❤️</div>
+            </div>
+            <div id="combo-display" class="combo-text">COMBO!</div>
+        </div>
+
+        <!-- القائمة الرئيسية -->
+        <div id="start-screen" class="screen-layer">
+            <h1 class="text-5xl font-bold text-white mb-2 drop-shadow-lg">ENG ALI S<br><span class="text-3xl text-yellow-300">BREAKOUT</span></h1>
+            <p class="text-white mb-6 bg-black/30 px-4 py-2 rounded-lg">إصدار خاص</p>
+            
+            <button id="start-btn" class="btn">ابدأ المغامرة</button>
+            <button id="shop-btn" class="btn btn-secondary">تغيير الكرة ⚽</button>
+            
+            <div class="grid grid-cols-2 gap-2 text-xs text-white mt-6 bg-white/10 p-4 rounded-xl">
+                <div>🧲 مغناطيس</div>
+                <div>🛡️ درع حماية</div>
+                <div>🔥 كرة نارية</div>
+                <div>🔫 ليزر</div>
+            </div>
+        </div>
+
+        <!-- متجر الكرات -->
+        <div id="shop-screen" class="screen-layer hidden">
+            <h2 class="text-3xl font-bold text-white mb-6">اختر كرتك</h2>
+            <div class="ball-shop-grid" id="ball-grid">
+                <!-- سيتم ملؤها بالجافاسكربت -->
+            </div>
+            <button id="close-shop-btn" class="btn">تأكيد وعودة</button>
+        </div>
+
+        <!-- شاشة الخسارة/الفوز -->
+        <div id="game-over-screen" class="screen-layer hidden">
+            <h1 id="end-title" class="text-5xl font-bold text-white mb-2">انتهت اللعبة</h1>
+            <p id="final-score" class="text-2xl text-yellow-300 mb-6">النتيجة: 0</p>
+            <button id="restart-btn" class="btn">العب مجدداً</button>
+            <button id="menu-btn" class="btn btn-secondary">القائمة الرئيسية</button>
+        </div>
+    </div>
+
+    <script>
+        /**
+         * 🎮 ENG ALI S BREAKOUT - SPECIAL EDITION 🎮
+         */
+
+        const CONSTANTS = {
+            GAME_WIDTH: 360,
+            GAME_HEIGHT: 640,
+            PADDLE_WIDTH: 80,
+            PADDLE_HEIGHT: 18,
+            BALL_RADIUS: 7,
+            COLORS: {
+                PADDLE: '#2c3e50',
+                TEXT: '#ffffff'
+            },
+            POWERUPS: {
+                EXPAND: { color: '#2ecc71', symbol: '↔️', duration: 10000, type: 'good' }, 
+                SHRINK: { color: '#e74c3c', symbol: '><', duration: 8000, type: 'bad' }, 
+                MULTIBALL: { color: '#f1c40f', symbol: '🎱', duration: 0, type: 'good' }, 
+                FIREBALL: { color: '#e67e22', symbol: '🔥', duration: 6000, type: 'good' }, 
+                LASER: { color: '#9b59b6', symbol: '🔫', duration: 8000, type: 'good' }, 
+                LIFE: { color: '#ff7675', symbol: '❤️', duration: 0, type: 'good' },
+                MAGNET: { color: '#34495e', symbol: '🧲', duration: 10000, type: 'good' }, 
+                SHIELD: { color: '#3498db', symbol: '🛡️', duration: 0, type: 'good' } 
+            }
+        };
+
+        const BALL_STYLES = [
+            { id: 'classic', color: '#ecf0f1', name: 'كلاسيك' },
+            { id: 'gold', color: '#f1c40f', name: 'ذهبي' },
+            { id: 'red', color: '#e74c3c', name: 'ياقوت' },
+            { id: 'blue', color: '#3498db', name: 'محيط' },
+            { id: 'dark', color: '#2c3e50', name: 'ليلي' },
+            { id: 'pink', color: '#fd79a8', name: 'زهري' }
+        ];
+
+        class AudioManager {
+            constructor() {
+                this.ready = false;
+                this.synths = {};
+            }
+            async init() {
+                if (this.ready) return;
+                await Tone.start();
+                this.synths.paddle = new Tone.Synth().toDestination();
+                this.synths.wall = new Tone.MembraneSynth().toDestination();
+                this.synths.brick = new Tone.PolySynth(Tone.Synth).toDestination();
+                this.synths.powerup = new Tone.PluckSynth().toDestination();
+                this.synths.laser = new Tone.MembraneSynth({ pitchDecay: 0.1 }).toDestination();
+                this.synths.magnet = new Tone.MetalSynth({ harmonicity: 12, resonance: 800 }).toDestination();
+                this.ready = true;
+            }
+            play(sound) {
+                if (!this.ready) return;
+                try {
+                    switch(sound) {
+                        case 'brick': this.synths.brick.triggerAttackRelease('C5', '32n'); break;
+                        case 'paddle': this.synths.paddle.triggerAttackRelease('A3', '32n'); break;
+                        case 'wall': this.synths.wall.triggerAttackRelease('C2', '32n'); break;
+                        case 'powerup': this.synths.powerup.triggerAttackRelease('C6', '16n'); break;
+                        case 'laser': this.synths.laser.triggerAttackRelease('G2', '32n'); break;
+                        case 'magnet': this.synths.magnet.triggerAttackRelease('C4', '32n', Tone.now(), 0.1); break;
+                    }
+                } catch (e) {}
+            }
+        }
+
+        class Particle {
+            constructor(x, y, color) {
+                this.x = x; this.y = y; this.color = color;
+                const angle = Math.random() * Math.PI * 2;
+                const vel = Math.random() * 4;
+                this.vx = Math.cos(angle) * vel;
+                this.vy = Math.sin(angle) * vel;
+                this.life = 1.0;
+                this.size = Math.random() * 4 + 2;
+            }
+            update() {
+                this.x += this.vx; this.y += this.vy;
+                this.life -= 0.05; 
+                this.size *= 0.9;
+            }
+            draw(ctx) {
+                ctx.globalAlpha = Math.max(0, this.life);
+                ctx.fillStyle = this.color;
+                ctx.beginPath(); ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2); ctx.fill();
+                ctx.globalAlpha = 1;
+            }
+        }
+
+        class PowerUp {
+            constructor(x, y, typeKey) {
+                this.x = x; this.y = y; this.width = 30; this.height = 30;
+                this.typeKey = typeKey;
+                this.props = CONSTANTS.POWERUPS[typeKey];
+                this.dy = 3; this.active = true;
+                this.wobble = Math.random() * Math.PI;
+            }
+            update() {
+                this.y += this.dy;
+                this.wobble += 0.1;
+                if (this.y > CONSTANTS.GAME_HEIGHT) this.active = false;
+            }
+            draw(ctx) {
+                const xOff = Math.sin(this.wobble) * 3;
+                ctx.fillStyle = this.props.color;
+                ctx.beginPath(); 
+                ctx.arc(this.x + 15 + xOff, this.y + 15, 15, 0, Math.PI*2); 
+                ctx.fill();
+                
+                ctx.fillStyle = '#fff'; ctx.font = '16px sans-serif'; ctx.textAlign = 'center';
+                ctx.fillText(this.props.symbol, this.x + 15 + xOff, this.y + 21);
+            }
+        }
+
+        class Bullet {
+            constructor(x, y) {
+                this.x = x; this.y = y; this.width = 4; this.height = 12;
+                this.dy = -10; this.active = true;
+            }
+            update() { this.y += this.dy; if (this.y < 0) this.active = false; }
+            draw(ctx) {
+                ctx.fillStyle = '#e74c3c'; 
+                ctx.fillRect(this.x, this.y, this.width, this.height);
+            }
+        }
+
+        class Ball {
+            constructor(x, y, color) {
+                this.x = x; this.y = y;
+                this.radius = CONSTANTS.BALL_RADIUS;
+                this.speed = 0; 
+                this.dx = 0;
+                this.dy = 0;
+                this.color = color;
+                this.active = true;
+                this.fireball = false;
+                this.stuck = true; 
+                this.stuckOffset = 0; 
+                this.trail = [];
+            }
+
+            launch(speed) {
+                this.stuck = false;
+                this.speed = speed;
+                let angle = -Math.PI / 2 + (Math.random() * 0.5 - 0.25); 
+                this.dx = this.speed * Math.cos(angle);
+                this.dy = this.speed * Math.sin(angle);
+            }
+
+            update(paddle) {
+                if (this.stuck) {
+                    this.x = paddle.x + paddle.width / 2 + this.stuckOffset;
+                    this.y = paddle.y - this.radius - 1;
+                    return;
+                }
+
+                if (this.trail.length > 5) this.trail.shift();
+                this.trail.push({x: this.x, y: this.y});
+
+                this.x += this.dx;
+                this.y += this.dy;
+
+                if (this.x + this.radius > CONSTANTS.GAME_WIDTH) {
+                    this.x = CONSTANTS.GAME_WIDTH - this.radius; this.dx = -Math.abs(this.dx);
+                } else if (this.x - this.radius < 0) {
+                    this.x = this.radius; this.dx = Math.abs(this.dx);
+                }
+                
+                if (this.y - this.radius < 0) {
+                    this.y = this.radius; this.dy = Math.abs(this.dy);
+                }
+                
+                if (this.y - this.radius > CONSTANTS.GAME_HEIGHT) {
+                    this.active = false;
+                }
+            }
+
+            draw(ctx) {
+                ctx.fillStyle = `rgba(255, 255, 255, 0.3)`;
+                for (let i = 0; i < this.trail.length; i++) {
+                    const t = this.trail[i];
+                    ctx.beginPath(); ctx.arc(t.x, t.y, this.radius * (i/6), 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                ctx.beginPath(); ctx.arc(this.x, this.y, this.radius, 0, Math.PI * 2);
+                ctx.fillStyle = this.fireball ? '#e67e22' : this.color;
+                ctx.strokeStyle = '#000';
+                ctx.lineWidth = 1;
+                ctx.fill();
+                ctx.stroke();
+                
+                ctx.fillStyle = 'rgba(255,255,255,0.4)';
+                ctx.beginPath(); ctx.arc(this.x - 2, this.y - 2, 2, 0, Math.PI*2); ctx.fill();
+            }
+        }
+
+        class Paddle {
+            constructor() {
+                this.width = CONSTANTS.PADDLE_WIDTH;
+                this.height = CONSTANTS.PADDLE_HEIGHT;
+                this.x = (CONSTANTS.GAME_WIDTH - this.width) / 2;
+                this.y = CONSTANTS.GAME_HEIGHT - 80;
+                this.color = CONSTANTS.COLORS.PADDLE;
+                this.hasLaser = false;
+                this.magnet = false;
+                this.lastShot = 0;
+            }
+
+            update(inputX) {
+                this.x = inputX - this.width / 2;
+                if (this.x < 0) this.x = 0;
+                if (this.x + this.width > CONSTANTS.GAME_WIDTH) this.x = CONSTANTS.GAME_WIDTH - this.width;
+
+                if (this.hasLaser) {
+                    const now = Date.now();
+                    if (now - this.lastShot > 500) {
+                        game.bullets.push(new Bullet(this.x + 5, this.y));
+                        game.bullets.push(new Bullet(this.x + this.width - 9, this.y));
+                        game.audio.play('laser');
+                        this.lastShot = now;
+                    }
+                }
+            }
+
+            draw(ctx) {
+                ctx.fillStyle = 'rgba(0,0,0,0.2)';
+                ctx.beginPath(); ctx.roundRect(this.x + 5, this.y + 5, this.width, this.height, 10); ctx.fill();
+
+                ctx.fillStyle = this.color;
+                if (this.magnet) ctx.strokeStyle = '#f1c40f'; 
+                else ctx.strokeStyle = 'white';
+                
+                ctx.lineWidth = 2;
+                ctx.beginPath(); ctx.roundRect(this.x, this.y, this.width, this.height, 10); 
+                ctx.fill(); ctx.stroke();
+                
+                ctx.fillStyle = 'rgba(255,255,255,0.2)';
+                ctx.fillRect(this.x + 10, this.y + 3, this.width - 20, 5);
+
+                if (this.hasLaser) {
+                    ctx.fillStyle = '#9b59b6';
+                    ctx.fillRect(this.x - 2, this.y - 5, 4, 8);
+                    ctx.fillRect(this.x + this.width - 2, this.y - 5, 4, 8);
+                }
+            }
+        }
+
+        class Brick {
+            constructor(x, y, w, h, color, hp) {
+                this.x = x; this.y = y; this.w = w; this.h = h;
+                this.color = color; this.health = hp; this.active = true;
+                this.maxHealth = hp;
+            }
+            draw(ctx) {
+                if (!this.active) return;
+                
+                ctx.fillStyle = this.color;
+                if (this.maxHealth > 1 && this.health < this.maxHealth) {
+                    ctx.globalAlpha = 0.6;
+                }
+
+                ctx.beginPath(); 
+                ctx.rect(this.x, this.y, this.w, this.h); 
+                ctx.fill();
+
+                ctx.beginPath();
+                ctx.moveTo(this.x, this.y + this.h);
+                ctx.lineTo(this.x, this.y);
+                ctx.lineTo(this.x + this.w, this.y);
+                ctx.strokeStyle = "rgba(255,255,255,0.4)";
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.moveTo(this.x + this.w, this.y);
+                ctx.lineTo(this.x + this.w, this.y + this.h);
+                ctx.lineTo(this.x, this.y + this.h);
+                ctx.strokeStyle = "rgba(0,0,0,0.2)";
+                ctx.stroke();
+
+                ctx.globalAlpha = 1;
+
+                if (this.maxHealth > 1) {
+                    ctx.fillStyle = "rgba(0,0,0,0.3)";
+                    ctx.beginPath();
+                    ctx.arc(this.x + this.w/2, this.y + this.h/2, 3, 0, Math.PI*2);
+                    ctx.fill();
+                }
+            }
+        }
+
+        class Game {
+            constructor() {
+                this.canvas = document.getElementById('gameCanvas');
+                this.ctx = this.canvas.getContext('2d');
+                
+                this.selectedBallId = localStorage.getItem('selectedBall') || 'classic';
+                this.updateBallStyle();
+                this.initShop();
+                
+                // تحميل صورة الخلفية
+                this.bgImage = new Image();
+                this.bgImage.src = "https://www.dropbox.com/scl/fi/i5frjwasz9l6wull8lh5i/2025-11-24-22.14.14_4b5e7b9c.jpg?rlkey=hm0o2isy5f5f42u1a6dhqftuw&st=dycamsia&dl=1";
+
+                this.resize();
+                window.addEventListener('resize', () => this.resize());
+
+                this.audio = new AudioManager();
+                this.state = 'MENU';
+                this.inputX = CONSTANTS.GAME_WIDTH / 2;
+                
+                this.setupInputs();
+
+                this.paddle = new Paddle();
+                this.balls = [];
+                this.bricks = [];
+                this.powerups = [];
+                this.particles = [];
+                this.bullets = [];
+                this.clouds = [];
+
+                this.score = 0;
+                this.lives = 3;
+                this.level = 1;
+                this.combo = 0;
+                this.hasShield = false;
+                
+                this.loop = this.loop.bind(this);
+                requestAnimationFrame(this.loop);
+            }
+
+            initShop() {
+                const grid = document.getElementById('ball-grid');
+                grid.innerHTML = '';
+                BALL_STYLES.forEach(style => {
+                    const div = document.createElement('div');
+                    div.className = `ball-option ${style.id === this.selectedBallId ? 'selected' : ''}`;
+                    div.style.backgroundColor = style.color;
+                    div.title = style.name;
+                    div.onclick = () => {
+                        this.selectedBallId = style.id;
+                        localStorage.setItem('selectedBall', style.id);
+                        this.updateBallStyle();
+                        document.querySelectorAll('.ball-option').forEach(el => el.classList.remove('selected'));
+                        div.classList.add('selected');
+                    };
+                    grid.appendChild(div);
+                });
+            }
+
+            updateBallStyle() {
+                const style = BALL_STYLES.find(b => b.id === this.selectedBallId);
+                this.ballColor = style ? style.color : '#fff';
+            }
+
+            resize() {
+                this.canvas.width = CONSTANTS.GAME_WIDTH;
+                this.canvas.height = CONSTANTS.GAME_HEIGHT;
+            }
+
+            drawBackground() {
+                // رسم الصورة إذا تم تحميلها
+                if (this.bgImage.complete) {
+                     this.ctx.drawImage(this.bgImage, 0, 0, CONSTANTS.GAME_WIDTH, CONSTANTS.GAME_HEIGHT);
+                } else {
+                     // لون احتياطي في حال عدم التحميل
+                     this.ctx.fillStyle = '#2c3e50';
+                     this.ctx.fillRect(0, 0, CONSTANTS.GAME_WIDTH, CONSTANTS.GAME_HEIGHT);
+                }
+                
+                // طبقة تعتيم خفيفة لتحسين رؤية اللعب
+                this.ctx.fillStyle = 'rgba(0, 0, 0, 0.3)';
+                this.ctx.fillRect(0, 0, CONSTANTS.GAME_WIDTH, CONSTANTS.GAME_HEIGHT);
+
+                // اسم المهندس علي - صغير وفي الوسط
+                this.ctx.save();
+                this.ctx.translate(CONSTANTS.GAME_WIDTH/2, CONSTANTS.GAME_HEIGHT/2);
+                this.ctx.font = "900 24px Arial"; // حجم صغير
+                this.ctx.fillStyle = "rgba(255, 255, 255, 0.8)"; // لون أبيض شبه شفاف
+                this.ctx.textAlign = "center";
+                this.ctx.textBaseline = "middle";
+                this.ctx.fillText("ENG ALI S", 0, 0);
+                this.ctx.restore();
+            }
+
+            setupInputs() {
+                const handleMove = (clientX) => {
+                    const rect = this.canvas.getBoundingClientRect();
+                    const scaleX = CONSTANTS.GAME_WIDTH / rect.width;
+                    this.inputX = (clientX - rect.left) * scaleX;
+                };
+                
+                const handleTap = () => {
+                    if (this.state === 'PLAYING') {
+                        this.balls.forEach(b => {
+                            if (b.stuck) b.launch(6 + this.level * 0.5);
+                        });
+                    }
+                };
+
+                document.addEventListener('mousemove', (e) => handleMove(e.clientX));
+                document.addEventListener('touchmove', (e) => {
+                    e.preventDefault(); 
+                    handleMove(e.touches[0].clientX);
+                }, { passive: false });
+
+                document.addEventListener('click', handleTap);
+                document.addEventListener('touchstart', handleTap);
+                
+                document.getElementById('start-btn').addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    this.startGame();
+                    this.audio.init();
+                });
+                
+                document.getElementById('restart-btn').addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    this.startGame();
+                });
+
+                document.getElementById('menu-btn').addEventListener('click', (e) => {
+                     e.stopPropagation();
+                     this.state = 'MENU';
+                     document.getElementById('game-over-screen').classList.add('hidden');
+                     document.getElementById('start-screen').classList.remove('hidden');
+                });
+
+                document.getElementById('shop-btn').addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    document.getElementById('start-screen').classList.add('hidden');
+                    document.getElementById('shop-screen').classList.remove('hidden');
+                });
+
+                document.getElementById('close-shop-btn').addEventListener('click', (e) => {
+                    e.stopPropagation();
+                    document.getElementById('shop-screen').classList.add('hidden');
+                    document.getElementById('start-screen').classList.remove('hidden');
+                });
+            }
+
+            createLevelLayout(level) {
+                this.bricks = [];
+                const colors = ['#e74c3c', '#e67e22', '#f1c40f', '#2ecc71', '#3498db', '#9b59b6'];
+                const cols = 6;
+                const rows = 9;
+                const gap = 4;
+                const w = (CONSTANTS.GAME_WIDTH - (gap * (cols + 1))) / cols;
+                const h = 20;
+                
+                const layoutType = (level - 1) % 5; 
+                const difficulty = Math.ceil(level / 5);
+
+                for (let r = 0; r < rows; r++) {
+                    for (let c = 0; c < cols; c++) {
+                        const x = gap + c * (w + gap);
+                        const y = 60 + r * (h + gap);
+                        let shouldPlace = false;
+                        let hp = 1;
+
+                        if (layoutType === 0) { 
+                             shouldPlace = r < 4 + difficulty;
+                             if (r < 2) hp = 1 + difficulty;
+                        } 
+                        else if (layoutType === 1) { 
+                             shouldPlace = (r + c) % 2 === 0 && r < 6;
+                             hp = difficulty;
+                        } 
+                        else if (layoutType === 2) { 
+                             shouldPlace = c % 2 !== 0;
+                             hp = r % 2 === 0 ? difficulty + 1 : 1;
+                        }
+                        else if (layoutType === 3) { 
+                            let mid = cols/2;
+                            if (Math.abs(c - mid + 0.5) <= r/2) shouldPlace = true;
+                            hp = 1;
+                        }
+                        else if (layoutType === 4) { 
+                             shouldPlace = r === 0 || r === rows-1 || c === 0 || c === cols-1;
+                             if (r > 2 && r < rows-2 && c > 1 && c < cols-2) shouldPlace = true;
+                             hp = 2;
+                        }
+
+                        if (shouldPlace) {
+                            const color = colors[(r + level) % colors.length];
+                            this.bricks.push(new Brick(x, y, w, h, color, hp));
+                        }
+                    }
+                }
+            }
+
+            initLevel() {
+                this.balls = [new Ball(0, 0, this.ballColor)]; 
+                this.powerups = [];
+                this.bullets = [];
+                this.particles = [];
+                this.hasShield = false;
+                this.paddle = new Paddle();
+                this.createLevelLayout(this.level);
+                document.getElementById('level-display').innerText = `مرحلة ${this.level}`;
+            }
+
+            startGame() {
+                document.querySelectorAll('.screen-layer').forEach(el => el.classList.add('hidden'));
+                this.state = 'PLAYING';
+                this.score = 0;
+                this.lives = 3;
+                this.level = 1;
+                this.initLevel();
+                this.updateUI();
+            }
+
+            spawnPowerUp(x, y) {
+                if (Math.random() > 0.15) return;
+                const keys = Object.keys(CONSTANTS.POWERUPS);
+                this.powerups.push(new PowerUp(x, y, keys[Math.floor(Math.random() * keys.length)]));
+            }
+
+            applyPowerUp(p) {
+                const type = p.typeKey;
+                this.audio.play('powerup');
+                
+                switch(type) {
+                    case 'EXPAND':
+                        this.paddle.width = Math.min(CONSTANTS.PADDLE_WIDTH * 1.5, 200);
+                        setTimeout(() => this.paddle.width = CONSTANTS.PADDLE_WIDTH, 10000); break;
+                    case 'SHRINK':
+                        this.paddle.width = CONSTANTS.PADDLE_WIDTH * 0.7;
+                        setTimeout(() => this.paddle.width = CONSTANTS.PADDLE_WIDTH, 8000); break;
+                    case 'MULTIBALL':
+                        if (this.balls.length > 0) {
+                            const b = this.balls[0];
+                            const newBall = new Ball(b.x, b.y, this.ballColor);
+                            newBall.launch(b.speed);
+                            this.balls.push(newBall);
+                        } break;
+                    case 'FIREBALL':
+                        this.balls.forEach(b => b.fireball = true);
+                        setTimeout(() => this.balls.forEach(b => b.fireball = false), 6000); break;
+                    case 'LASER':
+                        this.paddle.hasLaser = true;
+                        setTimeout(() => this.paddle.hasLaser = false, 8000); break;
+                    case 'LIFE': this.lives++; this.updateUI(); break;
+                    case 'MAGNET': 
+                        this.paddle.magnet = true;
+                        setTimeout(() => this.paddle.magnet = false, 10000); break;
+                    case 'SHIELD':
+                        this.hasShield = true; break;
+                }
+            }
+
+            handleBrickBreak(brick) {
+                this.audio.play('brick');
+                for(let i=0; i<4; i++) { 
+                    this.particles.push(new Particle(brick.x + brick.w/2, brick.y + brick.h/2, brick.color));
+                }
+                
+                this.combo++;
+                const el = document.getElementById('combo-display');
+                if(this.combo > 1) {
+                    el.style.opacity = 1;
+                    el.innerText = `COMBO x${this.combo}`;
+                    setTimeout(() => el.style.opacity = 0, 1000);
+                }
+
+                this.score += 10 * this.combo;
+                this.updateUI();
+                this.spawnPowerUp(brick.x, brick.y);
+            }
+
+            update() {
+                if (this.state !== 'PLAYING') return;
+
+                this.paddle.update(this.inputX);
+
+                for (let i = this.bullets.length - 1; i >= 0; i--) {
+                    let b = this.bullets[i];
+                    b.update();
+                    if (!b.active) {
+                         this.bullets.splice(i, 1);
+                         continue;
+                    }
+                    for (let brick of this.bricks) {
+                        if (brick.active && 
+                            b.x > brick.x && b.x < brick.x + brick.w &&
+                            b.y > brick.y && b.y < brick.y + brick.h) {
+                                brick.health--;
+                                b.active = false; 
+                                this.bullets.splice(i, 1); 
+                                if(brick.health <= 0) { brick.active = false; this.handleBrickBreak(brick); }
+                                break; 
+                        }
+                    }
+                }
+
+                for (let i = this.powerups.length - 1; i >= 0; i--) {
+                    let p = this.powerups[i];
+                    p.update();
+                    if (!p.active) {
+                        this.powerups.splice(i, 1);
+                        continue;
+                    }
+                    if (p.x + 30 > this.paddle.x && p.x < this.paddle.x + this.paddle.width &&
+                        p.y + 30 > this.paddle.y && p.y < this.paddle.y + this.paddle.height) {
+                            this.applyPowerUp(p);
+                            this.powerups.splice(i, 1);
+                    }
+                }
+
+                for (let i = this.particles.length - 1; i >= 0; i--) {
+                    let p = this.particles[i];
+                    p.update();
+                    if (p.life <= 0) this.particles.splice(i, 1);
+                }
+
+                for (let i = this.balls.length - 1; i >= 0; i--) {
+                    let ball = this.balls[i];
+                    if (!ball.active) {
+                        this.balls.splice(i, 1);
+                        continue;
+                    }
+                    ball.update(this.paddle);
+
+                    if (ball.stuck) continue;
+
+                    if (ball.dy > 0 && ball.y + ball.radius >= this.paddle.y && 
+                        ball.x >= this.paddle.x && ball.x <= this.paddle.x + this.paddle.width) {
+                            
+                            if (this.paddle.magnet) {
+                                ball.stuck = true;
+                                ball.stuckOffset = ball.x - (this.paddle.x + this.paddle.width/2);
+                                this.audio.play('magnet');
+                                continue;
+                            }
+
+                            this.audio.play('paddle');
+                            
+                            let hitPoint = ball.x - (this.paddle.x + this.paddle.width/2);
+                            hitPoint = hitPoint / (this.paddle.width/2);
+                            
+                            let angle = hitPoint * (Math.PI / 3);
+                            let currentSpeed = Math.sqrt(ball.dx*ball.dx + ball.dy*ball.dy);
+                            
+                            ball.dx = currentSpeed * Math.sin(angle);
+                            ball.dy = -currentSpeed * Math.cos(angle);
+                            ball.y = this.paddle.y - ball.radius - 2;
+                            this.combo = 0;
+                    }
+
+                    for (let brick of this.bricks) {
+                        if (!brick.active) continue;
+                        if (ball.x + ball.radius > brick.x && ball.x - ball.radius < brick.x + brick.w &&
+                            ball.y + ball.radius > brick.y && ball.y - ball.radius < brick.y + brick.h) {
+                                
+                                if (!ball.fireball) {
+                                    const overlapLeft = (ball.x + ball.radius) - brick.x;
+                                    const overlapRight = (brick.x + brick.w) - (ball.x - ball.radius);
+                                    const overlapTop = (ball.y + ball.radius) - brick.y;
+                                    const overlapBottom = (brick.y + brick.h) - (ball.y - ball.radius);
+                                    const minOverlap = Math.min(overlapLeft, overlapRight, overlapTop, overlapBottom);
+
+                                    if (minOverlap === overlapLeft || minOverlap === overlapRight) ball.dx = -ball.dx;
+                                    else ball.dy = -ball.dy;
+                                }
+
+                                brick.health--;
+                                if (brick.health <= 0) {
+                                    brick.active = false;
+                                    this.handleBrickBreak(brick);
+                                } else {
+                                    this.audio.play('wall');
+                                }
+                        }
+                    }
+                }
+
+                if (this.balls.length === 0) {
+                    if (this.hasShield) {
+                        this.hasShield = false; 
+                        this.audio.play('powerup');
+                        this.balls.push(new Ball(0, 0, this.ballColor)); 
+                    } else {
+                        this.lives--; 
+                        this.combo = 0; 
+                        this.updateUI();
+                        if (this.lives <= 0) {
+                            this.state = 'GAMEOVER';
+                            document.getElementById('final-score').innerText = `النتيجة النهائية: ${this.score}`;
+                            document.getElementById('game-over-screen').classList.remove('hidden');
+                        } else {
+                            this.balls.push(new Ball(0, 0, this.ballColor));
+                        }
+                    }
+                }
+
+                if (this.bricks.every(b => !b.active)) {
+                    if (this.level < 20) {
+                        this.level++;
+                        this.initLevel();
+                        this.audio.play('powerup');
+                    } else {
+                        this.state = 'GAMEOVER';
+                        document.getElementById('end-title').innerText = "أنت أسطورة!";
+                        document.getElementById('final-score').innerText = `النقاط: ${this.score}`;
+                        document.getElementById('game-over-screen').classList.remove('hidden');
+                    }
+                }
+            }
+
+            updateUI() {
+                document.getElementById('score-display').innerText = `النقاط: ${this.score}`;
+                document.getElementById('lives-display').innerText = '❤️'.repeat(Math.max(0, this.lives));
+            }
+
+            draw() {
+                this.drawBackground();
+
+                this.ctx.save();
+                
+                if (this.hasShield) {
+                    this.ctx.fillStyle = 'rgba(52, 152, 219, 0.5)';
+                    this.ctx.fillRect(0, CONSTANTS.GAME_HEIGHT - 5, CONSTANTS.GAME_WIDTH, 5);
+                }
+
+                if (this.state === 'PLAYING') {
+                    this.bricks.forEach(b => b.draw(this.ctx));
+                    this.powerups.forEach(p => p.draw(this.ctx));
+                    this.particles.forEach(p => p.draw(this.ctx));
+                    this.bullets.forEach(b => b.draw(this.ctx));
+                    this.paddle.draw(this.ctx);
+                    this.balls.forEach(b => b.draw(this.ctx));
+                }
+                
+                this.ctx.restore();
+            }
+
+            loop() {
+                this.update();
+                this.draw();
+                requestAnimationFrame(this.loop);
+            }
+        }
+
+        const game = new Game();
+    </script>
+</body>
+</html>
